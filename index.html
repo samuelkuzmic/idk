@@ -1,0 +1,623 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+button {
+  background: #eee;
+  border: 1px solid #777;
+  padding: 9px 15px;
+  font-family: monospace;
+  cursor: pointer;
+  margin-right: 5px;
+}
+
+button:hover {
+  background: #ccc;
+}
+
+@media(max-width:600px) {
+  body {
+    margin: 6px;
+  }
+
+  button {
+    padding: 8px 10px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<h2>THE SUBJECTS EXPERIMENT</h2>
+<p>Recovered documents from the experiment.</p>
+
+<p>
+<button onclick="previous()">← PREVIOUS</button>
+<button onclick="next()">NEXT →</button>
+<span id="page">PAGE 1</span>
+</p>
+
+<hr>
+
+<div id="file"></div>
+<div id="writing"></div>
+
+<div id="secret">
+  <div id="morse"></div>
+  <div id="secretWords"></div>
+</div>
+
+<script>
+
+let current = 1;
+let history = {};
+let usedIDs = new Set();
+let usedNames = new Set();
+
+let morseTimer = null;
+let secretTimer = null;
+
+const firstNames = [
+"Arthur","Eleanor","Thomas","Martha","Edwin","Clara",
+"Henry","Agnes","Joseph","Iris","Walter","Margaret",
+"Samuel","Vera","Leonard","Esther","Albert","Nora",
+"Frederick","June","Peter","Helen","Charles","Alice",
+"Victor","Florence","Harold","Beatrice","Theodore","Rose",
+"Edith","Calvin","Silas","Dorothy","Amos","Lydia",
+"Felix","Mabel","Oscar","Cecilia","Franklin","Ruth"
+];
+
+const lastNames = [
+"Bell","Voss","Wren","Hale","Cross","Whitmore","Vale",
+"Miller","Crane","Holloway","Finch","Snow","Reed","Blackwood",
+"Price","Ward","Graves","Ellis","Moss","Mercer","Ash",
+"Crow","Dyer","North","Walsh","Parker","Frost","Harlow",
+"West","Briar","Hollow","Marsh","Pike","Sallow","Winter",
+"Rook","Glass","Morrow","Thorne","Wilde","Carter"
+];
+
+const words = [
+"house","window","person","remember","forgotten","yesterday",
+"tomorrow","mother","door","room","inside","outside","someone",
+"nobody","everybody","nothing","everything","again","never",
+"always","perhaps","underneath","behind","watching","sleeping",
+"standing","waiting","walking","breathing","looking","listening",
+"calling","answering","speaking","silence","darkness","morning",
+"midnight","garden","children","photographs","mirror","shadow",
+"stairs","hallway","ceiling","basement","kitchen","bedroom",
+"letters","numbers","paper","memory","voice","face","eyes",
+"hands","teeth","yellow","white","grey","cold","empty","full",
+"wrong","strange","familiar","distant","close","quiet","open",
+"closed","locked","broken","missing","returned","believe",
+"understand","forget","recognize","stay","leave","return",
+"follow","wait","there","here","where","somewhere","nowhere",
+"everywhere","another","different","ordinary","unusual",
+"unfamiliar","silent","wooden","little","enormous","beneath",
+"between","slowly","quietly","together","separately"
+];
+
+const strange = [
+"I woke up and my bedroom door was on the wrong wall.",
+"My mother called me yesterday. She has been dead for eleven years.",
+"There are photographs of me in places I have never visited.",
+"I counted everyone in the room twice. Both times there was one extra person.",
+"The man in the photograph is getting closer to the camera.",
+"I don't remember having a sister, but she remembers me.",
+"Every morning the hallway is a little longer.",
+"I heard my own voice asking me to let it in.",
+"There is a second moon in the reflection of the water.",
+"I can hear my family eating dinner downstairs. I live alone.",
+"The person standing outside my window has my bedroom.",
+"I keep receiving letters from people who haven't met me yet.",
+"The mirror is always a few seconds behind.",
+"Someone has been sleeping in my bed while I am asleep in it.",
+"The clock only moves when nobody is looking at it.",
+"I remember dying in a place I have never been.",
+"The photograph has changed. I am no longer in it.",
+"I saw my father standing in the garden. My father was inside the house.",
+"I have begun to forget what my face looks like.",
+"I think the house is learning how to look like a house.",
+"I don't think the person who wakes up every morning is the same person who went to sleep."
+];
+
+const messages = [
+"WHY ARE YOU STILL READING",
+"YOU WERE NOT SUPPOSED TO FIND THIS",
+"PLEASE GO BACK",
+"WE REMEMBER THE FIRST PAGE",
+"THERE IS NO FIRST PAGE",
+"YOU HAVE BEEN HERE BEFORE",
+"DO NOT TURN AROUND",
+"THAT IS NOT YOUR NAME",
+"THE OTHER ONE IS STILL HERE",
+"STOP LOOKING FOR THE BEGINNING",
+"WE THOUGHT YOU HAD LEFT",
+"THERE IS SOMEONE ELSE READING THIS",
+"THE ORIGINAL READER NEVER LEFT",
+"WE DID NOT WRITE THIS"
+];
+
+function pick(array) {
+  return array[Math.floor(Math.random() * array.length)];
+}
+
+function randomName() {
+  let name;
+
+  do {
+    name = pick(firstNames) + " " + pick(lastNames);
+  } while (usedNames.has(name));
+
+  usedNames.add(name);
+  return name;
+}
+
+function randomID() {
+  let id;
+
+  do {
+    id = "SUBJECT-" +
+      String(Math.floor(Math.random() * 999999)).padStart(6,"0");
+  } while (usedIDs.has(id));
+
+  usedIDs.add(id);
+  return id;
+}
+
+function randomDate(yearMin, yearMax) {
+  let year = yearMin + Math.floor(
+    Math.random() * (yearMax - yearMin + 1)
+  );
+
+  let month = 1 + Math.floor(Math.random() * 12);
+
+  let day = 1 + Math.floor(Math.random() * 28);
+
+  return String(day).padStart(2,"0") + "/" +
+    String(month).padStart(2,"0") + "/" + year;
+}
+
+function getArchiveYear(page) {
+  // Old records gradually become more recent.
+  if (page < 500) {
+    return 1880 + Math.floor(Math.random() * 115);
+  }
+
+  // PAGE 500 begins around the modern era.
+  if (page < 650) {
+    return 2000 + Math.floor((page - 500) / 10);
+  }
+
+  // The archive starts entering the future.
+  return 2015 + Math.floor((page - 500) / 5);
+}
+
+function getLanguageStage(page) {
+  if (page < 500) return 0;
+  if (page < 600) return 1;
+  if (page < 750) return 2;
+  if (page < 900) return 3;
+  if (page < 1100) return 4;
+  if (page < 1400) return 5;
+  if (page < 1800) return 6;
+  return 7;
+}
+
+const futureEvents = [
+"The power failed across the entire district.",
+"Several residents reported hearing their names over the radio.",
+"The government announced that the incident had been contained.",
+"Every clock in the building stopped at the same time.",
+"A person was reported missing despite never having been born.",
+"The northern lights appeared over cities that had never seen them.",
+"All recorded photographs from the previous evening were blank.",
+"Thousands of people reported receiving the same letter.",
+"The archive was discovered in a building that had not existed yesterday.",
+"An unidentified signal interrupted every television broadcast.",
+"Nobody remembered the previous Tuesday.",
+"The population count increased by one, although nobody had moved into the area.",
+"A child described an event three years before it happened.",
+"All public records containing the number seventeen disappeared.",
+"The last remaining researcher submitted a report and vanished.",
+"An unfamiliar voice began appearing in recordings made inside empty rooms.",
+"The same stranger appeared in photographs taken in different countries.",
+"The building was demolished, but its interior continued appearing in photographs."
+];
+
+const futureWarnings = [
+"DO NOT OPEN THE DOOR AFTER THE SECOND ANNOUNCEMENT.",
+"THE SIGNAL WILL RETURN.",
+"THE PERSON ON THE RECORDING IS NOT SPEAKING TO YOU.",
+"THE EVENT HAS ALREADY BEEN ENTERED INTO THE ARCHIVE.",
+"DO NOT TRUST THE DATE PRINTED ON THIS DOCUMENT.",
+"THE FIRST REPORT WAS FILED BEFORE THE INCIDENT.",
+"THE PEOPLE IN THE ROOM WILL NOT REMEMBER LEAVING.",
+"THE LIGHTS WILL GO OUT. DO NOT COUNT THE VOICES.",
+"THERE WILL BE ONE MORE PERSON THAN EXPECTED.",
+"THE ORIGINAL RECORDING MUST NOT BE PLAYED."
+];
+
+const corruptedWords = [
+"therr","memmory","housss","windo","peopel","yester",
+"tomorow","insidde","outsside","nobbody","evryone",
+"watcing","breth","sileence","mirrorr","shaddow",
+"staairs","halllway","ceeling","basment","voicce",
+"facce","eyyes","hannds","nothhing","evrything",
+"retturn","follw","wherre","somwhere","unfamilar",
+"ordnary","beneaath","betwen","slowww","closse",
+"therther","nowherre","memem","lookk","stayyy",
+"againagain","notnot","herehere","youyou","insideinside"
+];
+
+const gibberish = [
+"vorr nek thaal umm",
+"shae vel nor ith",
+"ka renn thu voh",
+"mmm arrr kel ven",
+"thaal thaal ish noo",
+"vekk orr naa shen",
+"ul merra kth",
+"nohh vaa trell",
+"issh ka vorr",
+"renn ul thaa",
+"khhhhhh vvvvv",
+"orren orren na",
+"thuu mer vek",
+"aaa aaa norr",
+"vel vel vel",
+"shh ka therr",
+"nnn orr vekk",
+"ith ith ith"
+];
+
+const brokenSentences = [
+"the house was there but it wasnt there",
+"i can see the room behind the room now",
+"the person is still standing where i left them",
+"we remember you but we dont know you",
+"the door keeps becoming more door",
+"there are too many mornings happening",
+"i think the walls are saying the wrong things",
+"the date has changed again and nobody noticed",
+"someone keeps removing the middle of my memories",
+"the voices are coming from the spaces between words",
+"we were people before we were recorded",
+"the reader is making the pages happen",
+"it is almost here but here is moving",
+"i saw tomorrow standing in the hallway",
+"the archive is older than the event"
+];
+
+function makeNormalSentence() {
+  let count = 60 + Math.floor(Math.random() * 100);
+  let parts = [];
+
+  for (let i = 0; i < count; i++) {
+    parts.push(pick(words));
+  }
+
+  return parts.join(" ") + ".";
+}
+
+function makeBrokenSentence() {
+  let count = 6 + Math.floor(Math.random() * 15);
+  let sentence = [];
+
+  for (let i = 0; i < count; i++) {
+    sentence.push(pick(corruptedWords));
+  }
+
+  return sentence.join(" ") + ".";
+}
+
+function makeGibberishSentence() {
+  let count = 5 + Math.floor(Math.random() * 12);
+  let sentence = [];
+
+  for (let i = 0; i < count; i++) {
+    sentence.push(pick(gibberish));
+  }
+
+  return sentence.join(" ");
+}
+
+function makeSentence(page) {
+  let stage = getLanguageStage(page);
+
+  if (stage === 0) {
+    return Math.random() < 0.14
+      ? pick(strange)
+      : makeNormalSentence();
+  }
+
+  if (stage === 1) {
+    return Math.random() < 0.35
+      ? pick(strange)
+      : makeNormalSentence();
+  }
+
+  if (stage === 2) {
+    return Math.random() < 0.5
+      ? pick(brokenSentences)
+      : makeNormalSentence();
+  }
+
+  if (stage === 3) {
+    return Math.random() < 0.65
+      ? makeBrokenSentence()
+      : pick(brokenSentences);
+  }
+
+  if (stage === 4) {
+    return Math.random() < 0.65
+      ? makeBrokenSentence()
+      : makeGibberishSentence();
+  }
+
+  if (stage === 5) {
+    return Math.random() < 0.8
+      ? makeGibberishSentence()
+      : makeBrokenSentence();
+  }
+
+  if (stage === 6) {
+    return Math.random() < 0.95
+      ? makeGibberishSentence()
+      : pick(futureWarnings);
+  }
+
+  return makeGibberishSentence();
+}
+
+function makeWriting(page, count) {
+  let writing = [];
+
+  for (let i = 0; i < count; i++) {
+    writing.push(makeSentence(page));
+  }
+
+  return writing;
+}
+
+function makeFile(page) {
+  let year = getArchiveYear(page);
+
+  let alive = Math.random() < 0.25;
+
+  let count;
+
+  if (page < 500) {
+    count = Math.random() < 0.15 ? 3 :
+      Math.random() < 0.5 ? 18 :
+      Math.random() < 0.8 ? 45 : 100;
+  } else {
+    // More writing as the archive approaches its end.
+count = 2 + Math.floor(Math.random() * 4);
+
+if (page > 1000) {
+  count += Math.floor(Math.random() * 5);
+}
+  }
+
+  let birth = randomDate(
+    Math.max(1800, year - 80),
+    year
+  );
+
+  let death;
+
+  if (alive) {
+    death = "STILL LIVING";
+  } else {
+    death = Math.random() < 0.65
+      ? randomDate(year, year + 5)
+      : "UNKNOWN";
+  }
+
+  let status = alive
+    ? "ALIVE / UNDER OBSERVATION"
+    : pick([
+        "DECEASED",
+        "MISSING",
+        "UNKNOWN",
+        "PRESUMED DECEASED"
+      ]);
+
+  if (page > 500) {
+    status = pick([
+      "UNDER OBSERVATION",
+      "UNCONFIRMED",
+      "POSSIBLY DECEASED",
+      "LOCATION UNKNOWN",
+      "RECORD INCOMPLETE",
+      "NOT YET IDENTIFIED"
+    ]);
+  }
+
+  if (page > 800) {
+    status = pick([
+      "NOT YET BORN",
+      "FUTURE SUBJECT",
+      "AWAITING REGISTRATION",
+      "EVENT NOT YET OCCURRED",
+      "IDENTITY UNSTABLE",
+      "EXISTS IN RECORD ONLY"
+    ]);
+  }
+
+  if (page > 1200) {
+    status = pick([
+      "NO LONGER HUMAN",
+      "NOT PRESENT",
+      "PRESENT BEFORE ARRIVAL",
+      "RECORDING ITSELF",
+      "UNKNOWN / UNKNOWN",
+      "UNABLE TO CLASSIFY"
+    ]);
+  }
+
+  let writing = makeWriting(page, count);
+
+  // Future records occasionally predict strange events.
+  if (page >= 500 && Math.random() < 0.35) {
+    writing.splice(
+      Math.floor(Math.random() * writing.length),
+      0,
+      "PREDICTED EVENT: " + pick(futureEvents)
+    );
+  }
+
+  // Predictions become increasingly specific and disturbing.
+  if (page >= 700 && Math.random() < 0.3) {
+    writing.push(
+      "EVENT DATE: " +
+      randomDate(year + 1, year + 15)
+    );
+
+    writing.push(
+      "EVENT DESCRIPTION: " +
+      pick(futureEvents)
+    );
+  }
+
+  if (page >= 1000 && Math.random() < 0.4) {
+    writing.push(pick(futureWarnings));
+    writing.push(pick(futureWarnings));
+  }
+
+  if (page >= 1500) {
+    writing.push(makeGibberishSentence());
+    writing.push(makeGibberishSentence());
+    writing.push(makeGibberishSentence());
+  }
+
+  return {
+    id: randomID(),
+    name: randomName(),
+    birth: birth,
+    death: death,
+    status: status,
+    writing: writing,
+    year: year
+  };
+}
+
+function normalPage(n) {
+if (!history[n]) {
+  history[n] = makeFile(n);
+
+  let pages = Object.keys(history)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  while (pages.length > 100) {
+    let oldest = pages.shift();
+    delete history[oldest];
+  }
+}
+
+  let f = history[n];
+
+  document.getElementById("file").innerHTML =
+    "<p>" +
+    "SUBJECT NUMBER: " + f.id +
+    "<br>NAME: " + f.name +
+    "<br>DATE OF BIRTH: " + f.birth +
+    "<br>DATE OF DEATH: " + f.death +
+    "<br>STATUS: " + f.status +
+    "<br>RECORD YEAR: " + f.year +
+    "</p><hr>";
+
+  let writingHTML = "";
+
+  for (let i = 0; i < f.writing.length; i++) {
+    writingHTML +=
+      "<p>" + escapeHTML(f.writing[i]) + "</p>";
+  }
+
+  document.getElementById("writing").innerHTML =
+    writingHTML;
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, function(char) {
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    }[char];
+  });
+}
+
+function displayPage(n) {
+  current = Math.max(1, n);
+
+  document.getElementById("page").textContent =
+    "PAGE " + current;
+
+  normalPage(current);
+
+  // Fill the available screen with archive writing.
+  // Add more paragraphs if the generated record is short.
+  let writing = document.getElementById("writing");
+
+  while (
+    writing.scrollHeight < window.innerHeight * 1.1
+  ) {
+    if (!history[current]) break;
+
+    let extra = makeSentence(current);
+
+    history[current].writing.push(extra);
+
+    let p = document.createElement("p");
+    p.textContent = extra;
+
+    writing.appendChild(p);
+  }
+
+  window.scrollTo(0, 0);
+}
+
+function next() {
+  displayPage(current + 1);
+}
+
+function previous() {
+  if (current > 1) {
+    displayPage(current - 1);
+  }
+}
+
+// Keyboard navigation.
+document.addEventListener("keydown", function(e) {
+  if (e.key === "ArrowRight") {
+    next();
+  }
+
+  if (e.key === "ArrowLeft") {
+    previous();
+  }
+});
+
+// Keep pages readable when the window changes size.
+window.addEventListener("resize", function() {
+  displayPage(current);
+});
+
+// Start archive.
+displayPage(1);
+</script>
+</body>
+</html>
